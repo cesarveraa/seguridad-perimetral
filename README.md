@@ -1,6 +1,6 @@
 # Seguridad perimetral
 
-Evalúa el riesgo de una oficina según lo que tiene a 200 metros a la redonda. Se marca la oficina en el mapa, la aplicación trae los lugares cercanos de OpenStreetMap, los clasifica y arma un informe que explica de dónde sale cada número. Empezó como trabajo de un curso, en mayo de 2025.
+Evalúa el riesgo de una oficina según lo que tiene a 200 metros a la redonda. Se marca la oficina en el mapa, la aplicación trae los lugares cercanos de OpenStreetMap, los clasifica y arma un informe que explica de dónde sale cada número. Sigue los pasos de evaluación perimetral de la materia de Seguridad de Sistemas de la **Mgr. Ing. Lourdes Peredo Quiroga**, en la UCB.
 
 **[Abrir la demostración](https://cesarveraa.github.io/seguridad-modulo-15/)**
 
@@ -9,14 +9,22 @@ Evalúa el riesgo de una oficina según lo que tiene a 200 metros a la redonda. 
 ## Qué hace
 
 - **Oficinas:** datos, aforo, instalaciones, procesos críticos y servicios, con un resumen de todas en Estadísticas.
-- **Mapa:** busca los lugares cercanos y los separa en puntos de riesgo (PR), de apoyo (PA) y neutros (PN), vías de acceso (Va) y de salida (Ve), zonas de inundación y deslizamiento, y aglomeraciones.
+- **Mapa:** busca los lugares cercanos y los separa en puntos de riesgo (PR), de apoyo (PA) y neutros (PN), vías de acceso (Va) y de escape (Ve), y riesgo geográfico: aglomeraciones (A), inundaciones (I) y deslizamientos (D).
 - **Correcciones:** cualquier punto se puede cambiar o quitar, y se agregan otros a mano. Al volver a buscar, los cambios y los agregados se conservan.
 - **Informe:** riesgo total, residual y geográfico, la cuenta completa, los controles que ya existen y los que más bajarían el riesgo. Se imprime o se guarda en PDF.
 - **IA, opcional:** redacta un párrafo a partir del informe y de una foto de la oficina. No decide los niveles.
 
 ![Mapa con los puntos clasificados](docs/mapa.png)
 
-## Cómo se calcula
+## Cómo se evalúa
+
+1. Se registran las instalaciones y se define la **zona de control** (ZC), que es la oficina.
+2. Se dibuja la zona de influencia, de 200 metros.
+3. Se identifica el entorno: PR, PN, PA, Va y Ve.
+4. Se revisa el riesgo geográfico.
+5. Se determina el riesgo total y, con los controles existentes, el residual.
+
+Los pasos son del curso. Los puntajes se agregaron aquí, para que dos personas lleguen al mismo resultado:
 
 ```text
 puntos de una clase = peso (1 a 3) × cercanía (3 hasta 50 m, 2 hasta 100 m, 1 hasta 200 m), +1 si hay 3 o más
@@ -78,7 +86,11 @@ La demostración no tiene servidor: corre en el navegador el mismo motor de Pyth
 - Depende de lo que haya en OpenStreetMap: lo que nadie mapeó no aparece, y conviene revisar los puntos antes de usar el informe.
 - Tiene una sola clave de acceso para todos; no hay usuarios ni permisos.
 
-Los lugares y el mapa son de los [colaboradores de OpenStreetMap](https://www.openstreetmap.org/copyright), con licencia ODbL.
+## Créditos
+
+- La metodología es de la **Mgr. Ing. Lourdes Peredo Quiroga**, docente de Seguridad de Sistemas (SIS 321) en la carrera de Ingeniería de Sistemas de la Universidad Católica Boliviana "San Pablo", La Paz.
+- Nació en mayo de 2025 como el módulo 15 del proyecto final del Grupo Psico: Ignacio Garcia, Christian Mendoza, Jhulianna Tarqui y Cesar Vera.
+- Los lugares y el mapa son de los [colaboradores de OpenStreetMap](https://www.openstreetmap.org/copyright), con licencia ODbL.
 
 ## Contacto
 

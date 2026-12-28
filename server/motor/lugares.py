@@ -51,7 +51,7 @@ def leer(respuesta, lat, lng):
             continue
         nombre = etiquetas.get("name") or etiquetas.get("operator")
         # Sin nombre, una calle o un local neutro no dicen nada en el informe.
-        if not nombre and categoria["tipo"] in ("PN", "Va", "Ve"):
+        if not nombre and categoria["codigo"] in ("neutro", "via_acceso", "via_salida"):
             continue
         lugar = punto_mas_cercano(centro, _lineas(elemento))
         if not lugar or distancia(centro, lugar) > RADIO:

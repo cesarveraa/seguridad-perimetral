@@ -29,7 +29,7 @@ MUESTRAS = [
     ((-16.5040, -68.1625), {
         "nombre": "Agencia El Alto", "direccion": "Ceja", "departamento": "La Paz", "ciudad": "El Alto",
         "zona": "12 de Octubre", "aforo": 25, "instalaciones": "Una planta con dos cajas",
-        "procesos": PROCESOS[:1], "servicios": SERVICIOS[1:3], "controles": [],
+        "procesos": PROCESOS[:3], "servicios": SERVICIOS[1:], "controles": ["acceso"],
     }),
 ]
 

@@ -6,8 +6,8 @@ from app import ajustes, servicios
 from app.main import app
 
 LUGARES = {"elements": [
-    {"type": "node", "id": 1, "lat": -16.5002, "lon": -68.13, "tags": {"amenity": "bank", "name": "Banco"}},
-    {"type": "node", "id": 2, "lat": -16.5005, "lon": -68.13, "tags": {"amenity": "police", "name": "Módulo policial"}},
+    {"type": "node", "id": 1, "lat": -16.5002, "lon": -68.13, "tags": {"amenity": "bar", "name": "Bar"}},
+    {"type": "node", "id": 2, "lat": -16.5005, "lon": -68.13, "tags": {"amenity": "hospital", "name": "Hospital"}},
 ]}
 
 
@@ -37,19 +37,19 @@ def prueba_recorrido_completo(cliente, ruta):
     assert cliente.post(f"{ruta}/lugares").status_code == 422
     assert ubicar(cliente, ruta).status_code == 200
     evaluada = cliente.post(f"{ruta}/lugares").json()
-    assert [p["nombre"] for p in evaluada["puntos"]] == ["Banco", "Módulo policial"]
+    assert [p["nombre"] for p in evaluada["puntos"]] == ["Bar", "Hospital"]
     antes = evaluada["evaluacion"]["residual"]["puntaje"]
 
     cambiada = cliente.patch(ruta, json={"controles": ["cctv", "evacuacion"]}).json()
     assert cambiada["evaluacion"]["residual"]["puntaje"] < antes
     assert (cambiada["nombre"], cambiada["procesos"]) == ("Central", ["Atención"])
 
-    cliente.patch(f"{ruta}/puntos/node/1", json={"nombre": "Cooperativa", "categoria": "neutro"})
+    cliente.patch(f"{ruta}/puntos/node/1", json={"nombre": "Cafetería", "categoria": "neutro"})
     cliente.post(f"{ruta}/puntos", json={"nombre": "Lote", "categoria": "abandono", "lat": -16.5001, "lng": -68.13})
     cliente.delete(f"{ruta}/puntos/node/2")
     guardada = cliente.get(ruta).json()
     assert [(p["nombre"], p["tipo"], p["origen"]) for p in guardada["puntos"]] == [
-        ("Cooperativa", "PN", "corregido"), ("Lote", "PR", "manual"),
+        ("Cafetería", "PN", "corregido"), ("Lote", "PR", "manual"),
     ]
     assert cliente.get("/api/oficinas").json() == [guardada]
 
@@ -140,7 +140,7 @@ def prueba_la_ia_es_opcional_y_recibe_la_foto(cliente, ruta, monkeypatch):
     monkeypatch.setattr(ajustes, "IA_MODELO", "modelo")
     monkeypatch.setattr(httpx, "post", publicar)
     assert cliente.post(f"{ruta}/redaccion").json() == {"texto": "Texto."}
-    assert "Banco a 22 m" in enviados[0]
+    assert "Bar a 22 m" in enviados[0]
     cliente.patch(ruta, json={"foto": "data:image/png;base64,AAAA"})
     cliente.post(f"{ruta}/redaccion")
     assert enviados[1][1]["image_url"]["url"].startswith("data:image/png")

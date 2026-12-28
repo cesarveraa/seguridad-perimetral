@@ -91,7 +91,7 @@ def evaluar(oficina):
     evaluacion = {
         "total": total,
         "residual": residual,
-        "geografico": "A" if amenaza > apoyo else "D" if amenaza < apoyo else "I",
+        "geografico": sorted({TIPOS[f["tipo"]]["geografico"] for f in amenazas if "geografico" in TIPOS[f["tipo"]]}),
         "apoyo": apoyo,
         "salidas": salidas,
         "pocas_salidas": pocas_salidas,
@@ -145,7 +145,7 @@ def _resumen(oficina, evaluacion):
     if evaluacion["apoyos"]:
         frases.append(f"A favor: {_enumerar([describir(f) for f in evaluacion['apoyos'][:2]])}.")
     else:
-        frases.append("No hay policía, bomberos ni atención médica registrados cerca.")
+        frases.append("No hay bomberos, colegios ni atención médica registrados cerca.")
     if evaluacion["pocas_salidas"]:
         frases.append("Se registran menos de dos calles para salir, y eso agrava una evacuación.")
     frases.append(

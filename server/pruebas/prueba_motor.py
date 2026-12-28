@@ -44,9 +44,10 @@ def prueba_las_reglas_son_coherentes():
 
 
 @pytest.mark.parametrize("etiquetas, esperada", [
-    ({"amenity": "bank"}, "efectivo"),
+    ({"amenity": "bank"}, "financiera"),
     ({"amenity": "fuel", "shop": "convenience"}, "combustible"),
-    ({"amenity": "police"}, "policia"),
+    ({"amenity": "police"}, "autoridad"),
+    ({"amenity": "school"}, "educacion"),
     ({"highway": "primary"}, "via_acceso"),
     ({"highway": "pedestrian"}, "via_salida"),
     ({"shop": "bakery"}, "neutro"),
@@ -79,8 +80,8 @@ def prueba_lee_la_respuesta_de_openstreetmap():
     ]}
     leidos = lugares.leer(respuesta, *CENTRO)
     assert [(p["id"], p["nombre"], p["tipo"]) for p in leidos] == [
-        ("node/2", "Banco", "PR"), ("way/7", "Av. Uno", "Va"),
-        ("node/1", "Policía", "PA"), ("relation/8", "Río", "Inund"),
+        ("node/2", "Banco", "PN"), ("way/7", "Av. Uno", "Va"),
+        ("node/1", "Policía", "PN"), ("relation/8", "Río", "Inund"),
     ]
 
 
@@ -93,7 +94,7 @@ def prueba_la_consulta_cubre_todas_las_reglas():
 
 @pytest.mark.parametrize("metros, puntos", [(50, 6), (51, 4), (100, 4), (101, 2), (200, 2)])
 def prueba_la_cercania_multiplica_el_peso(metros, puntos):
-    assert evaluar(oficina(punto("efectivo", metros)))["total"]["amenaza"] == puntos
+    assert evaluar(oficina(punto("alcohol", metros)))["total"]["amenaza"] == puntos
 
 
 def prueba_fuera_del_radio_no_cuenta():
@@ -103,15 +104,15 @@ def prueba_fuera_del_radio_no_cuenta():
 
 def prueba_repetir_la_categoria_suma_uno_y_no_mas():
     def amenaza(cantidad):
-        return evaluar(oficina(*[punto("efectivo", 40, f"Cajero {n}") for n in range(cantidad)]))["total"]["amenaza"]
+        return evaluar(oficina(*[punto("alcohol", 40, f"Cajero {n}") for n in range(cantidad)]))["total"]["amenaza"]
 
     assert [amenaza(n) for n in (1, 2, 3, 30)] == [6, 6, 7, 7]
 
 
 def prueba_cuenta_completa_a_mano():
-    # Amenaza: gas a 40 m (3×3=9) y bar a 90 m (2×2=4) = 13. Apoyo: policía a 150 m (3×1=3), que resta 1.
+    # Amenaza: gas a 40 m (3×3=9) y bar a 90 m (2×2=4) = 13. Apoyo: bomberos a 150 m (3×1=3), que resta 1.
     # Neto 12 → probabilidad 4. Aforo 80 → impacto 3. 4×3 = 12, Medio.
-    puntos = [punto("combustible", 40), punto("alcohol", 90), punto("policia", 150)]
+    puntos = [punto("combustible", 40), punto("alcohol", 90), punto("bomberos", 150)]
     evaluacion = evaluar(oficina(*puntos, aforo=80))
     assert evaluacion["total"] == {
         "amenaza": 13, "neto": 12, "probabilidad": 4, "impacto": 3, "puntaje": 12, "nivel": "Medio",
@@ -132,14 +133,16 @@ def prueba_pocas_salidas_suben_el_impacto():
 
 
 def prueba_riesgo_geografico():
-    assert evaluar(oficina(punto("efectivo", 40)))["geografico"] == "A"
-    assert evaluar(oficina())["geografico"] == "I"
-    assert evaluar(oficina(punto("policia", 40)))["geografico"] == "D"
+    # A: aglomeraciones, I: inundaciones, D: deslizamientos.
+    assert evaluar(oficina(punto("alcohol", 40)))["geografico"] == []
+    puntos = [punto("inundacion", 90), punto("aglomeracion", 40), punto("deslizamiento", 230)]
+    assert evaluar(oficina(*puntos))["geografico"] == ["A", "I"]
+    assert evaluar(oficina(punto("deslizamiento", 190)))["geografico"] == ["D"]
 
 
 def prueba_un_control_nunca_sube_el_riesgo():
     for categoria in REGLAS["categorias"]:
-        base = oficina(punto(categoria["codigo"], 40), punto("efectivo", 90), aforo=200)
+        base = oficina(punto(categoria["codigo"], 40), punto("alcohol", 90), aforo=200)
         sin_nada = evaluar(base)["residual"]["puntaje"]
         for control in CONTROLES:
             assert evaluar({**base, "controles": [control]})["residual"]["puntaje"] <= sin_nada
@@ -170,7 +173,7 @@ def prueba_recargar_no_pisa_las_correcciones():
     corregida = oficinas.cambiar_punto(base, "node/1", {"nombre": "Café", "categoria": "neutro"})
     otra_vez = oficinas.recargar(corregida, respuesta, "hoy")
     assert {p["id"]: (p["tipo"], p["origen"]) for p in otra_vez["puntos"]} == {
-        "node/1": ("PN", "corregido"), "node/2": ("PR", "osm"),
+        "node/1": ("PN", "corregido"), "node/2": ("PN", "osm"),
     }
 
 

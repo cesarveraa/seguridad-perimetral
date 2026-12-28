@@ -18,11 +18,11 @@
     { "codigo": "PR", "nombre": "Punto de riesgo", "amenaza": true },
     { "codigo": "PN", "nombre": "Punto neutro", "amenaza": false },
     { "codigo": "PA", "nombre": "Punto de apoyo", "amenaza": false },
-    { "codigo": "Va", "nombre": "Vialidad de acceso", "amenaza": false },
-    { "codigo": "Ve", "nombre": "Vialidad de egreso", "amenaza": false },
-    { "codigo": "Inund", "nombre": "Zona de inundación", "amenaza": true },
-    { "codigo": "Desl", "nombre": "Zona de deslizamiento", "amenaza": true },
-    { "codigo": "Aglom", "nombre": "Aglomeración", "amenaza": true }
+    { "codigo": "Va", "nombre": "Vía de acceso", "amenaza": false },
+    { "codigo": "Ve", "nombre": "Vía de escape", "amenaza": false },
+    { "codigo": "Inund", "nombre": "Zona de inundación", "amenaza": true, "geografico": "I" },
+    { "codigo": "Desl", "nombre": "Zona de deslizamiento", "amenaza": true, "geografico": "D" },
+    { "codigo": "Aglom", "nombre": "Aglomeración", "amenaza": true, "geografico": "A" }
   ],
   "categorias": [
     {
@@ -30,12 +30,6 @@
       "nombre": "Combustible o gas",
       "motivo": "Un incendio o una explosión alcanza a los edificios vecinos.",
       "etiquetas": { "amenity": ["fuel"], "shop": ["gas"], "man_made": ["storage_tank", "gasometer"], "industrial": ["fuel", "gas"] }
-    },
-    {
-      "codigo": "efectivo", "tipo": "PR", "peso": 2,
-      "nombre": "Movimiento de efectivo",
-      "motivo": "Donde se retira o guarda dinero hay más asaltos.",
-      "etiquetas": { "amenity": ["atm", "bank", "bureau_de_change", "money_transfer", "payment_centre"], "shop": ["money_lender", "pawnbroker"], "office": ["financial"] }
     },
     {
       "codigo": "alcohol", "tipo": "PR", "peso": 2,
@@ -74,10 +68,10 @@
       "etiquetas": { "natural": ["cliff", "scree", "earth_bank", "landslide"], "man_made": ["embankment"], "hazard": ["landslide", "rock_slide", "erosion"] }
     },
     {
-      "codigo": "policia", "tipo": "PA", "peso": 3,
-      "nombre": "Policía",
-      "motivo": "Acorta la respuesta ante un robo o una agresión.",
-      "etiquetas": { "amenity": ["police"] }
+      "codigo": "aglomeracion", "tipo": "Aglom", "peso": 1,
+      "nombre": "Lugar que junta gente",
+      "motivo": "A la hora de entrada o salida demora una evacuación.",
+      "etiquetas": { "amenity": ["marketplace", "bus_station", "cinema", "theatre", "events_venue", "conference_centre", "place_of_worship"], "leisure": ["stadium"], "shop": ["mall"], "public_transport": ["station"] }
     },
     {
       "codigo": "bomberos", "tipo": "PA", "peso": 3,
@@ -92,16 +86,16 @@
       "etiquetas": { "amenity": ["hospital", "clinic"], "healthcare": ["hospital", "clinic", "centre"], "emergency": ["ambulance_station"] }
     },
     {
+      "codigo": "educacion", "tipo": "PA", "peso": 1,
+      "nombre": "Colegio o universidad",
+      "motivo": "Puede auxiliar con espacio para reunirse o refugiarse.",
+      "etiquetas": { "amenity": ["school", "college", "university"] }
+    },
+    {
       "codigo": "primeros_auxilios", "tipo": "PA", "peso": 1,
       "nombre": "Farmacia, consultorio o equipo de emergencia",
       "motivo": "Sirve para una primera atención.",
       "etiquetas": { "amenity": ["pharmacy", "doctors"], "healthcare": ["pharmacy", "doctor"], "emergency": ["defibrillator", "fire_hydrant", "assembly_point", "phone"] }
-    },
-    {
-      "codigo": "aglomeracion", "tipo": "Aglom", "peso": 1,
-      "nombre": "Lugar que junta gente",
-      "motivo": "A la hora de entrada o salida demora una evacuación.",
-      "etiquetas": { "amenity": ["marketplace", "bus_station", "cinema", "theatre", "events_venue", "conference_centre", "place_of_worship", "school", "college", "university"], "leisure": ["stadium"], "shop": ["mall"], "public_transport": ["station"] }
     },
     {
       "codigo": "via_acceso", "tipo": "Va", "peso": 0,
@@ -128,17 +122,29 @@
       "etiquetas": {}
     },
     {
+      "codigo": "autoridad", "tipo": "PN", "peso": 0,
+      "nombre": "Policía o militares",
+      "motivo": "Posible soporte: no suma ni resta.",
+      "etiquetas": { "amenity": ["police"], "landuse": ["military"] }
+    },
+    {
+      "codigo": "financiera", "tipo": "PN", "peso": 0,
+      "nombre": "Entidad financiera",
+      "motivo": "Posible soporte: no suma ni resta.",
+      "etiquetas": { "amenity": ["atm", "bank", "bureau_de_change", "money_transfer", "payment_centre"], "shop": ["money_lender", "pawnbroker"], "office": ["financial"] }
+    },
+    {
       "codigo": "neutro", "tipo": "PN", "peso": 0,
-      "nombre": "Sin efecto en el riesgo",
+      "nombre": "Otro lugar neutro",
       "motivo": "No suma ni resta.",
       "etiquetas": { "amenity": ["*"], "shop": ["*"], "office": ["*"], "tourism": ["*"], "leisure": ["*"], "healthcare": ["*"] }
     }
   ],
   "controles": [
-    { "codigo": "cctv", "nombre": "Sistema de vigilancia CCTV", "reduce": ["efectivo", "alcohol", "abandono", "otro_riesgo"], "impacto": false },
-    { "codigo": "acceso", "nombre": "Control de acceso", "reduce": ["efectivo", "manifestaciones", "aglomeracion"], "impacto": false },
-    { "codigo": "guardias", "nombre": "Guardias de seguridad", "reduce": ["efectivo", "alcohol", "manifestaciones", "otro_riesgo"], "impacto": false },
-    { "codigo": "alarma", "nombre": "Alarma con aviso a la policía", "reduce": ["efectivo", "abandono"], "impacto": false },
+    { "codigo": "cctv", "nombre": "Sistema de vigilancia CCTV", "reduce": ["alcohol", "abandono", "otro_riesgo"], "impacto": false },
+    { "codigo": "acceso", "nombre": "Control de acceso", "reduce": ["manifestaciones", "aglomeracion"], "impacto": false },
+    { "codigo": "guardias", "nombre": "Guardias de seguridad", "reduce": ["alcohol", "manifestaciones", "otro_riesgo"], "impacto": false },
+    { "codigo": "alarma", "nombre": "Alarma con aviso a la policía", "reduce": ["abandono", "otro_riesgo"], "impacto": false },
     { "codigo": "iluminacion", "nombre": "Iluminación exterior", "reduce": ["alcohol", "abandono"], "impacto": false },
     { "codigo": "cierres", "nombre": "Cortinas metálicas o vidrio reforzado", "reduce": ["manifestaciones", "abandono"], "impacto": false },
     { "codigo": "remoto", "nombre": "Plan de trabajo remoto para días de bloqueo", "reduce": ["manifestaciones", "aglomeracion"], "impacto": false },
@@ -161,7 +167,7 @@
     "river": "Río", "stream": "Arroyo", "canal": "Canal", "drain": "Desagüe", "ditch": "Zanja", "water": "Cuerpo de agua", "wetland": "Humedal",
     "flooding": "Zona inundable", "cliff": "Barranco", "scree": "Ladera de piedras", "earth_bank": "Talud", "landslide": "Deslizamiento",
     "embankment": "Terraplén", "rock_slide": "Caída de rocas", "erosion": "Terreno erosionado",
-    "police": "Policía", "fire_station": "Bomberos", "hospital": "Hospital", "clinic": "Clínica", "centre": "Centro de salud",
+    "police": "Policía", "military": "Zona militar", "fire_station": "Bomberos", "hospital": "Hospital", "clinic": "Clínica", "centre": "Centro de salud",
     "ambulance_station": "Base de ambulancias", "pharmacy": "Farmacia", "doctors": "Consultorio médico", "doctor": "Consultorio médico",
     "defibrillator": "Desfibrilador", "fire_hydrant": "Hidrante", "assembly_point": "Punto de encuentro", "phone": "Teléfono de emergencia",
     "marketplace": "Mercado", "bus_station": "Terminal de buses", "cinema": "Cine", "theatre": "Teatro", "events_venue": "Salón de eventos",

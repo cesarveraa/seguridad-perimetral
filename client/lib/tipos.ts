@@ -55,7 +55,7 @@ export interface Recomendado {
 export interface Evaluacion {
   total: Riesgo;
   residual: Riesgo;
-  geografico: "A" | "I" | "D";
+  geografico: ("A" | "I" | "D")[];
   apoyo: number;
   salidas: number;
   pocas_salidas: boolean;

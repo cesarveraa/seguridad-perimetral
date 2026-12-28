@@ -18,9 +18,9 @@ import type { Evaluacion, Oficina } from "@/lib/tipos";
 import { cn } from "@/lib/utils";
 
 const GEOGRAFICO = {
-  A: "aumenta: las amenazas pesan más que los apoyos",
-  I: "igual: amenazas y apoyos pesan lo mismo",
-  D: "disminuye: los apoyos pesan más que las amenazas",
+  A: "aglomeraciones",
+  I: "inundaciones",
+  D: "deslizamientos",
 };
 
 export function Informe({ oficina, error, setError, ocupado, hacer }: PropsPantalla) {
@@ -76,7 +76,8 @@ export function Informe({ oficina, error, setError, ocupado, hacer }: PropsPanta
               ))}
             </ul>
             <p className="mt-3 border-t pt-3 text-sm">
-              <strong>RGeograf = {evaluacion.geografico}</strong>, {GEOGRAFICO[evaluacion.geografico]}
+              <strong>RGeograf = {evaluacion.geografico.join(", ") || "ninguno"}</strong>
+              {evaluacion.geografico.length > 0 && `: ${evaluacion.geografico.map((codigo) => GEOGRAFICO[codigo]).join(" y ")}`}
             </p>
           </div>
 
@@ -119,6 +120,11 @@ export function Informe({ oficina, error, setError, ocupado, hacer }: PropsPanta
         </section>
 
         <Controles oficina={oficina} evaluacion={evaluacion} ocupado={ocupado} hacer={hacer} />
+
+        <footer className="border-t pt-3 text-xs text-muted-foreground">
+          ZC: zona de control. Pasos de la evaluación perimetral según la Mgr. Ing. Lourdes Peredo Quiroga, Seguridad de Sistemas (SIS 321),
+          Universidad Católica Boliviana «San Pablo». Los puntajes y los límites son propios de esta aplicación.
+        </footer>
       </div>
     </main>
   );

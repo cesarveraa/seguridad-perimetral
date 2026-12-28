@@ -216,7 +216,7 @@ function ListaPuntos({ centro, puntos, elegido, alElegir }: {
                 <Casilla tipo={punto.tipo} />
                 <span className="min-w-0 grow">
                   <span className="block truncate">{punto.nombre}</span>
-                  {punto.tipo !== "PN" && <span className="block truncate text-xs text-muted-foreground">{clases.get(punto.categoria)}</span>}
+                  {punto.categoria !== "neutro" && <span className="block truncate text-xs text-muted-foreground">{clases.get(punto.categoria)}</span>}
                 </span>
                 <span className="shrink-0 tabular-nums text-muted-foreground">{metros} m</span>
               </button>

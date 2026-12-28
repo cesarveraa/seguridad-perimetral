@@ -1,61 +1,84 @@
 # Seguridad perimetral
 
-Aplicación web para analizar qué hay alrededor de una oficina y estimar sus riesgos. Se marca la ubicación en el mapa, se reúnen los lugares en un radio de 200 metros y se genera un informe con ayuda de un modelo de lenguaje.
+Evalúa el riesgo de una oficina según lo que tiene a 200 metros a la redonda. Se marca la oficina en el mapa, la aplicación trae los lugares cercanos de OpenStreetMap, los clasifica y arma un informe que explica de dónde sale cada número. Empezó como trabajo de un curso, en mayo de 2025.
 
-## Estado
+**[Abrir la demostración](https://cesarveraa.github.io/seguridad-modulo-15/)**
 
-Es un **trabajo de un curso**, de mayo de 2025. Está terminado como ejercicio y no tiene desarrollo activo.
+![Informe de una oficina de muestra](docs/informe.png)
 
 ## Qué hace
 
-1. Registra oficinas con su dirección, aforo e instalaciones.
-2. Ubica cada oficina en Google Maps y busca los lugares cercanos.
-3. Permite agregar puntos a mano con su tipo: riesgo, neutro, apoyo, acceso o salida. Los que trae Google Maps entran como neutros.
-4. Genera un informe con el riesgo total, residual y geográfico, un resumen y controles recomendados.
+- **Oficinas:** datos, aforo, instalaciones, procesos críticos y servicios, con un resumen de todas en Estadísticas.
+- **Mapa:** busca los lugares cercanos y los separa en puntos de riesgo (PR), de apoyo (PA) y neutros (PN), vías de acceso (Va) y de salida (Ve), zonas de inundación y deslizamiento, y aglomeraciones.
+- **Correcciones:** cualquier punto se puede cambiar o quitar, y se agregan otros a mano. Al volver a buscar, los cambios y los agregados se conservan.
+- **Informe:** riesgo total, residual y geográfico, la cuenta completa, los controles que ya existen y los que más bajarían el riesgo. Se imprime o se guarda en PDF.
+- **IA, opcional:** redacta un párrafo a partir del informe y de una foto de la oficina. No decide los niveles.
 
-## Cómo está hecho
+![Mapa con los puntos clasificados](docs/mapa.png)
 
-```mermaid
-flowchart LR
-    Web["client/<br>Next.js"] --> Maps["Google Maps<br>mapa y lugares"]
-    Web --> API["server/<br>FastAPI"]
-    API --> Llama["Llama 4 Maverick<br>SambaNova"]
-    Web --> Nav["Datos en<br>el navegador"]
+## Cómo se calcula
+
+```text
+puntos de una clase = peso (1 a 3) × cercanía (3 hasta 50 m, 2 hasta 100 m, 1 hasta 200 m), +1 si hay 3 o más
+probabilidad        = de 1 a 5, según amenazas − apoyos / 2
+impacto             = de 1 a 5, según el aforo, +1 si hay menos de dos calles para salir
+riesgo              = probabilidad × impacto: Bajo hasta 5, Medio hasta 12, Alto hasta 25
 ```
 
-| Ruta de la API | Qué devuelve |
-| --- | --- |
-| `POST /classify` | El tipo de cada lugar; la página todavía no la usa |
-| `POST /analyze-risk` | Los niveles de riesgo |
-| `POST /general-analysis` | Un resumen escrito |
-| `POST /controls-analysis` | Controles recomendados |
+De cada clase cuenta solo el punto más cercano, para que una zona mejor mapeada no parezca más peligrosa. En el riesgo residual, un control deja a la mitad las amenazas que cubre, y dos o más, a un cuarto; el sistema contra incendios y el plan de evacuación bajan además el impacto.
 
-## Ejecutarlo
+Los pesos, los límites, las clases y los controles están en [`reglas.json`](server/motor/reglas.json) y se cambian sin tocar el código.
 
-Necesita una clave de Google Maps y otra de [SambaNova](https://cloud.sambanova.ai).
+![La cuenta de una oficina de muestra](docs/calculo.png)
+
+## Correrla
+
+Con Docker:
+
+```bash
+docker compose up --build
+```
+
+Se abre en <http://localhost:8015>. No necesita claves. Para pedir una clave de acceso o activar la IA, copie `.env.example` como `.env` y complete lo que use.
+
+Para desarrollar, con Python 3.13 y Node.js 24:
 
 ```bash
 # API
 cd server
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-echo "SAMBANOVA_API_KEY=tu-clave" > .env
-uvicorn app.main:app --port 8000
+pip install -r requirements-dev.txt
+uvicorn app.main:app --port 8015 --reload
 
-# Página, en otra terminal
+# Página, en otra terminal: http://localhost:3000
 cd client
 npm install
-echo "NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=tu-clave" > .env.local
 npm run dev
 ```
 
-La dirección de la API está escrita en `client/components/informe-seguridad.tsx`. Para usar la tuya, cámbiala por `http://localhost:8000`.
+Pruebas: `pytest` y `ruff check .` en `server/`; `npm test` y `npm run lint` en `client/`.
+
+## Cómo está hecha
+
+```mermaid
+flowchart LR
+    Web["client/<br>Next.js y Leaflet"] --> API["server/app<br>FastAPI"]
+    API --> Motor["server/motor<br>reglas en Python"]
+    API --> Base[("SQLite")]
+    API --> OSM["OpenStreetMap<br>Overpass"]
+    API -.-> IA["IA opcional"]
+    Demo["Demostración"] --> Pyodide["Pyodide"] --> Motor
+```
+
+La demostración no tiene servidor: corre en el navegador el mismo motor de Python, con [Pyodide](https://pyodide.org), y guarda los datos ahí mismo.
 
 ## Límites
 
-- El informe es orientativo: lo escribe un modelo de lenguaje a partir de los lugares del mapa y no reemplaza una inspección.
-- Si el modelo no responde, los riesgos se calculan con una regla simple y los «controles existentes» son **datos de ejemplo**, no los de la oficina.
-- La API no tiene autenticación. No debe publicarse sin agregarla, porque cualquiera podría gastar el saldo de la clave.
+- El informe es orientativo y no reemplaza una inspección. Los pesos son un criterio propio, no una norma.
+- Depende de lo que haya en OpenStreetMap: lo que nadie mapeó no aparece, y conviene revisar los puntos antes de usar el informe.
+- Tiene una sola clave de acceso para todos; no hay usuarios ni permisos.
+
+Los lugares y el mapa son de los [colaboradores de OpenStreetMap](https://www.openstreetmap.org/copyright), con licencia ODbL.
 
 ## Contacto
 

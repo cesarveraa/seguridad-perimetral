@@ -1,357 +1,204 @@
-import os
-import logging
-import json
-from typing import List, Optional
+import hmac
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime
+from typing import Annotated
+from urllib.parse import unquote
+from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.exceptions import RequestValidationError
-from pydantic import BaseModel
-from dotenv import load_dotenv
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, StringConstraints
 
-# --------------------------------------------------
-# Load environment
-# --------------------------------------------------
-load_dotenv()
+from motor import oficinas
+from motor.reglas import REGLAS
 
-# --------------------------------------------------
-# Logging configuration
-# --------------------------------------------------
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-)
-logger = logging.getLogger(__name__)
+from . import ajustes, base, servicios
 
-# --------------------------------------------------
-# OpenAI client (SambaNova)
-# --------------------------------------------------
-from openai import OpenAI
-client = OpenAI(
-    api_key=os.getenv("SAMBANOVA_API_KEY"),
-    base_url=os.getenv("SAMBANOVA_API_BASE", "https://api.sambanova.ai/v1"),
-)
+Corto = Annotated[str, StringConstraints(max_length=200)]
+Lineas = Annotated[list[Corto], Field(max_length=20)]
+Foto = Annotated[str, StringConstraints(max_length=2_000_000, pattern=r"^data:image/(jpeg|png|webp);base64,")]
 
-# --------------------------------------------------
-# Pydantic models
-# --------------------------------------------------
-class LatLng(BaseModel):
-    lat: float
-    lng: float
 
-class POIIn(BaseModel):
-    id: str
-    name: str
-    types: List[str]
-    lat: float
-    lng: float
+class Oficina(BaseModel):
+    nombre: Corto
+    direccion: Corto = ""
+    departamento: Corto = ""
+    ciudad: Corto = ""
+    zona: Corto = ""
+    aforo: int = Field(0, ge=0, le=100_000)
+    instalaciones: Annotated[str, StringConstraints(max_length=1000)] = ""
+    procesos: Lineas = []
+    servicios: Lineas = []
+    controles: Lineas = []
 
-class ClassifyRequest(BaseModel):
-    pois: List[POIIn]
-    map_image_url: str
 
-class ClassifyResponse(BaseModel):
-    id: str
-    nombre: str
-    tipo: str
-    subtipo: Optional[str]
+class CambiosOficina(Oficina):
+    nombre: Corto = ""
+    foto: Foto | None = None
 
-class RiskRequest(BaseModel):
-    center: LatLng
-    pois: List[POIIn]
-    map_image_url: Optional[str]
 
-class RiskResponse(BaseModel):
-    riesgoTotal: str
-    riesgoResidual: str
-    riesgoGeografico: str
-    controlesExistentes: List[str]
+class Ubicacion(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
 
-class GeneralAnalysisRequest(BaseModel):
-    descripcion: str
-    pois: List[POIIn]
-    image_base64: Optional[str]
 
-class GeneralAnalysisResponse(BaseModel):
-    summary: str
+class Punto(Ubicacion):
+    nombre: Corto
+    categoria: Corto
 
-class ControlsRequest(BaseModel):
-    pois: List[POIIn]
-    image_base64: Optional[str]
 
-class ControlsResponse(BaseModel):
-    controles: List[str]
+class CambiosPunto(BaseModel):
+    nombre: Corto
+    categoria: Corto
 
-# --------------------------------------------------
-# FastAPI setup
-# --------------------------------------------------
-app = FastAPI(title="Servicio de Clasificación y Análisis de POIs", version="1.0.0")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
-@app.exception_handler(RequestValidationError)
-async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    body = await request.body()
-    logger.error("Validation error: %s\nBody: %s", exc.errors(), body)
-    return JSONResponse(status_code=422, content={"detail": exc.errors()})
+def con_clave(authorization: Annotated[str, Header()] = ""):
+    # La página la manda codificada: una cabecera HTTP no admite cualquier letra.
+    recibida = unquote(authorization.removeprefix("Bearer "))
+    if ajustes.CLAVE_ACCESO and not hmac.compare_digest(recibida.encode(), ajustes.CLAVE_ACCESO.encode()):
+        raise HTTPException(401, "Falta la clave de acceso o no es correcta.")
 
-# --------------------------------------------------
-# 1) /classify
-# --------------------------------------------------
-@app.post("/classify", response_model=List[ClassifyResponse])
-async def classify_pois(req: ClassifyRequest, request: Request):
-    logger.info("Received classify request: %s", req.dict())
-    places_text = "\n".join(
-        f"- {p.id}: {p.name} (types: {', '.join(p.types)}) @ [{p.lat:.6f},{p.lng:.6f}]"
-        for p in req.pois
+
+def buscar(conexion, identificador):
+    oficina = base.una(conexion, identificador)
+    if not oficina:
+        raise HTTPException(404, "Esa oficina no existe.")
+    return oficina
+
+
+def modificar(identificador, cambio):
+    """Lee, cambia y guarda en una sola transacción, para que dos pedidos a la vez no se pisen."""
+    with base.conexion() as conexion:
+        oficina = cambio(buscar(conexion, identificador))
+        base.guardar(conexion, oficina)
+    return oficinas.presentar(oficina)
+
+
+@asynccontextmanager
+async def al_arrancar(_):
+    base.preparar()
+    yield
+
+
+app = FastAPI(title="Seguridad perimetral", version="2.0.0", lifespan=al_arrancar)
+api = APIRouter(prefix="/api", dependencies=[Depends(con_clave)])
+
+
+@app.exception_handler(oficinas.DatoInvalido)
+def dato_invalido(_: Request, error: oficinas.DatoInvalido):
+    return JSONResponse({"detail": str(error)}, 422)
+
+
+@app.exception_handler(servicios.SinRespuesta)
+def sin_respuesta(_: Request, error: servicios.SinRespuesta):
+    return JSONResponse({"detail": str(error)}, 502)
+
+
+@app.get("/api/estado")
+def estado():
+    return {"con_clave": bool(ajustes.CLAVE_ACCESO), "con_ia": servicios.ia_disponible()}
+
+
+@api.get("/reglas")
+def reglas():
+    return REGLAS
+
+
+@api.get("/oficinas")
+def listar():
+    with base.conexion() as conexion:
+        guardadas = base.todas(conexion)
+    # La foto puede pesar más de 1 MB y la lista no la muestra.
+    return [{**oficinas.presentar(oficina), "foto": None} for oficina in guardadas]
+
+
+@api.post("/oficinas", status_code=201)
+def crear(datos: Oficina):
+    oficina = oficinas.crear(uuid4().hex[:12], datos.model_dump())
+    with base.conexion() as conexion:
+        base.guardar(conexion, oficina)
+    return oficinas.presentar(oficina)
+
+
+@api.get("/oficinas/{identificador}")
+def ver(identificador: str):
+    with base.conexion() as conexion:
+        return oficinas.presentar(buscar(conexion, identificador))
+
+
+@api.patch("/oficinas/{identificador}")
+def cambiar(identificador: str, datos: CambiosOficina):
+    cambios = datos.model_dump(exclude_unset=True)
+    return modificar(identificador, lambda oficina: oficinas.cambiar(oficina, cambios))
+
+
+@api.delete("/oficinas/{identificador}", status_code=204)
+def eliminar(identificador: str):
+    with base.conexion() as conexion:
+        if not base.eliminar(conexion, identificador):
+            raise HTTPException(404, "Esa oficina no existe.")
+
+
+@api.put("/oficinas/{identificador}/ubicacion")
+def ubicar(identificador: str, lugar: Ubicacion):
+    return modificar(identificador, lambda oficina: oficinas.mover(oficina, lugar.lat, lugar.lng))
+
+
+@api.post("/oficinas/{identificador}/lugares")
+def cargar_lugares(identificador: str):
+    with base.conexion() as conexion:
+        oficina = buscar(conexion, identificador)
+    if oficina["lat"] is None:
+        raise oficinas.DatoInvalido("Primero hay que ubicar la oficina en el mapa.")
+    lugar = (oficina["lat"], oficina["lng"])
+    respuesta = servicios.buscar_lugares(*lugar)
+    ahora = datetime.now(UTC).isoformat(timespec="seconds")
+
+    def recargar(actual):
+        if (actual["lat"], actual["lng"]) != lugar:
+            raise HTTPException(409, "La oficina cambió de lugar durante la búsqueda. Cargue los lugares otra vez.")
+        return oficinas.recargar(actual, respuesta, ahora)
+
+    return modificar(identificador, recargar)
+
+
+@api.post("/oficinas/{identificador}/puntos", status_code=201)
+def agregar_punto(identificador: str, punto: Punto):
+    return modificar(
+        identificador, lambda oficina: oficinas.agregar_punto(oficina, f"manual/{uuid4().hex[:12]}", punto.model_dump())
     )
-    prompt = (
-        "Por favor, realiza lo siguiente:\n"
-        "1. Clasifica cada punto de interés según esta leyenda con los códigos indicados:\n"
-        "   - PR: Puntos de Riesgo\n"
-        "   - PN: Puntos Neutros\n"
-        "   - PA: Puntos de Apoyo\n"
-        "   - Va: Vialidad de Acceso\n"
-        "   - Ve: Vialidad de Egreso\n"
-        "   - inundacion: Zonas de Inundación\n"
-        "   - deslizamiento: Zonas de Deslizamiento\n"
-        "2. Después de la línea '### JSON', devuelve únicamente un JSON que sea un array de objetos\n"
-        "   con las llaves: 'id', 'nombre', 'tipo', 'subtipo'.\n"
-        "   - 'tipo' debe ser uno de: PR, PN, PA, Va, Ve, inundacion, deslizamiento.\n"
-        "   - 'subtipo' puede ser string o null.\n"
-        f"Lista de POIs:\n{places_text}\n"
-        "### JSON\n"
+
+
+def _con_punto(oficina, punto_id):
+    if all(punto["id"] != punto_id for punto in oficina["puntos"]):
+        raise HTTPException(404, "Ese punto no existe.")
+    return oficina
+
+
+@api.patch("/oficinas/{identificador}/puntos/{punto_id:path}")
+def cambiar_punto(identificador: str, punto_id: str, datos: CambiosPunto):
+    return modificar(
+        identificador,
+        lambda oficina: oficinas.cambiar_punto(_con_punto(oficina, punto_id), punto_id, datos.model_dump()),
     )
-    logger.info("Prompt to LLM:\n%s", prompt)
-    try:
-        resp = client.chat.completions.create(
-            model="Llama-4-Maverick-17B-128E-Instruct",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.0,
-            top_p=1.0,
-        )
-        llm_output = resp.choices[0].message.content
-        logger.info("LLM raw output:\n%s", llm_output)
-    except Exception as e:
-        logger.error("Error calling LLM: %s", e)
-        raise HTTPException(status_code=500, detail=f"Error en LLM: {e}")
-
-    if '### JSON' not in llm_output:
-        raise HTTPException(status_code=500, detail="Formato de respuesta inválido del LLM")
-    _, json_part = llm_output.split('### JSON', 1)
-    json_str = json_part.strip()
-    if json_str.startswith('```'):
-        lines = json_str.splitlines()
-        json_str = "\n".join(l for l in lines if not l.strip().startswith('```'))
-    logger.info("Clean JSON string:\n%s", json_str)
-
-    try:
-        parsed = json.loads(json_str)
-    except Exception as e:
-        logger.error("Error parsing LLM JSON: %s", e)
-        raise HTTPException(status_code=500, detail=f"Error parsing JSON de LLM: {e}")
-
-    mapping = {item['id']: item for item in parsed if 'id' in item}
-    result: List[ClassifyResponse] = []
-    for p in req.pois:
-        item = mapping.get(p.id)
-        if item:
-            result.append(ClassifyResponse(
-                id=item['id'],
-                nombre=item.get('nombre', p.name),
-                tipo=item.get('tipo','PN'),
-                subtipo=item.get('subtipo')
-            ))
-        else:
-            result.append(ClassifyResponse(id=p.id, nombre=p.name, tipo='PN', subtipo=None))
-    logger.info("Returning classified POIs: %s", result)
-    return result
-
-# --------------------------------------------------
-# 2) /analyze-risk (prompt JSON-only y logging/fallback)
-# --------------------------------------------------
-@app.post("/analyze-risk", response_model=RiskResponse)
-async def analyze_risk(req: RiskRequest):
-    logger.info("Received risk analysis request: %s", req.dict())
-
-    # 1) Construir prompt muy explícito (JSON-only)
-    places_text = "\n".join(
-        f"- {p.id}: {p.name} @ [{p.lat:.6f},{p.lng:.6f}] (types: {', '.join(p.types)})"
-        for p in req.pois
-    )
-    prompt = (
-        "Eres un analista de riesgos perimetrales.\n"
-        "Recibes la ubicación del centro y una lista de POIs.\n"
-        "**IMPORTANTE**: Devuelve _únicamente_ un JSON con la siguiente estructura:\n"
-        "{\n"
-        '  "riesgoTotal": "Bajo|Medio|Alto",\n'
-        '  "riesgoResidual": "Bajo|Medio|Alto",\n'
-        '  "riesgoGeografico": "A|I|D",\n'
-        '  "controlesExistentes": [string...]\n'
-        "}\n"
-        f"Centro: [{req.center.lat:.6f},{req.center.lng:.6f}]\n"
-        f"POIs:\n{places_text}\n"
-    )
-    logger.debug("Prompt to LLM:\n%s", prompt)
-
-    # 2) Llamada al LLM
-    try:
-        resp = client.chat.completions.create(
-            model="Llama-4-Maverick-17B-128E-Instruct",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.0, top_p=1.0,
-        )
-        raw = resp.choices[0].message.content
-        logger.info("LLM risk output received (len=%d)", len(raw))
-        logger.debug("LLM raw output:\n%s", raw)
-    except Exception as e:
-        logger.error("Error calling LLM for risk: %s", e)
-        return _simulate_risk(req)
-
-    # 3) Limpiar y parsear JSON
-    fragment = raw.strip().lstrip("```").rstrip("```").strip()
-    logger.debug("Cleaned JSON fragment:\n%s", fragment)
-
-    try:
-        data = json.loads(fragment)
-        logger.info("Parsed risk JSON successfully: %s", data)
-        return RiskResponse(**data)
-    except Exception as e:
-        logger.error("Error parsing risk JSON: %s", e)
-        logger.error("Bad JSON fragment was:\n%s", fragment)
-        return _simulate_risk(req)
 
 
-def _simulate_risk(req: RiskRequest) -> RiskResponse:
-    """
-    Fallback de simulación si el LLM no devuelve un JSON válido.
-    """
-    logger.info("Running fallback risk simulation")
-    countPR = sum(1 for p in req.pois if "PR" in p.types)
-    countPA = sum(1 for p in req.pois if "PA" in p.types)
-
-    # Lógica de simulación
-    if countPR > 3:
-        riesgoTotal = "Alto"
-    elif countPR <= 1 and countPA > 2:
-        riesgoTotal = "Bajo"
-    else:
-        riesgoTotal = "Medio"
-
-    riesgoResidual = "Medio" if riesgoTotal == "Alto" else "Bajo"
-    riesgoGeografico = "A" if countPR < countPA else ("D" if countPR > countPA else "I")
-    controlesExistentes = [
-        "Sistema de vigilancia CCTV",
-        "Control de acceso biométrico",
-        "Guardias de seguridad 24/7",
-        "Protocolo de evacuación",
-        "Sistema contra incendios",
-    ]
-
-    simulated = RiskResponse(
-        riesgoTotal=riesgoTotal,
-        riesgoResidual=riesgoResidual,
-        riesgoGeografico=riesgoGeografico,
-        controlesExistentes=controlesExistentes,
-    )
-    logger.info("Fallback riskResponse: %s", simulated.dict())
-    return simulated
+@api.delete("/oficinas/{identificador}/puntos/{punto_id:path}")
+def quitar_punto(identificador: str, punto_id: str):
+    return modificar(identificador, lambda oficina: oficinas.quitar_punto(_con_punto(oficina, punto_id), punto_id))
 
 
-# --------------------------------------------------
-# 3) /general-analysis
-# --------------------------------------------------
-@app.post("/general-analysis", response_model=GeneralAnalysisResponse)
-async def general_analysis(req: GeneralAnalysisRequest):
-    logger.info("Received general analysis request: %s", req.dict())
-    pois_text = "\n".join(f"- {p.name} @ [{p.lat:.6f},{p.lng:.6f}]" for p in req.pois)
-    prompt = (
-        "Eres un asistente que genera un análisis general de seguridad.\n"
-        f"Descripción: {req.descripcion}\n"
-        f"POIs:\n{pois_text}\n"
-        + ("Se incluye imagen en base64 para contexto visual.\n" if req.image_base64 else "")
-        + "Devuelve un párrafo de resumen (no JSON).\n"
-    )
-    try:
-        resp = client.chat.completions.create(
-            model="Llama-4-Maverick-17B-128E-Instruct",
-            messages=[{"role":"user","content":prompt}],
-            temperature=0.2, top_p=0.9
-        )
-        summary = resp.choices[0].message.content.strip()
-    except Exception as e:
-        logger.error("Error general analysis LLM: %s", e)
-        raise HTTPException(status_code=500, detail="Error en LLM análisis general")
-    return GeneralAnalysisResponse(summary=summary)
+@api.post("/oficinas/{identificador}/redaccion")
+def redactar(identificador: str):
+    if not servicios.ia_disponible():
+        raise HTTPException(404, "La IA no está configurada.")
+    oficina = ver(identificador)
+    if not oficina["evaluacion"]:
+        raise oficinas.DatoInvalido("Primero hay que cargar los lugares cercanos.")
+    return {"texto": servicios.redactar(oficina)}
 
-# --------------------------------------------------
-# 4) /controls-analysis (extracción robusta de JSON)
-# --------------------------------------------------
-@app.post("/controls-analysis", response_model=ControlsResponse)
-async def controls_analysis(req: ControlsRequest):
-    logger.info("Received controls analysis request: %s", req.dict())
 
-    pois_text = "\n".join(f"- {p.name} (types: {', '.join(p.types)})" for p in req.pois)
-    prompt = (
-        "Eres un experto en seguridad y controles.\n"
-        "Con base en estos POIs y (opcionalmente) una imagen en base64:\n"
-        f"{pois_text}\n"
-        + ("Se incluye imagen en base64.\n" if req.image_base64 else "")
-        + "Devuelve **solo** un JSON con esta forma:\n"
-        "```json\n"
-        "{ \"controles_recomendados\": [ { \"nombre\": \"...\", \"tipo\": \"...\" }, ... ] }\n"
-        "```\n"
-    )
-    logger.debug("Prompt to LLM:\n%s", prompt)
-
-    try:
-        resp = client.chat.completions.create(
-            model="Llama-4-Maverick-17B-128E-Instruct",
-            messages=[{"role": "user", "content": prompt}],
-            temperature=0.2,
-            top_p=0.9,
-        )
-        raw = resp.choices[0].message.content
-        logger.info("LLM controls output received (len=%d)", len(raw))
-    except Exception as e:
-        logger.error("Error calling LLM for controls: %s", e)
-        raise HTTPException(status_code=500, detail="Error en LLM controles")
-
-    # Extracción robusta del JSON
-    start = raw.find("{")
-    end   = raw.rfind("}")
-    if start == -1 or end == -1 or start >= end:
-        logger.error("No se encontró un bloque JSON válido en la respuesta del LLM")
-        logger.debug("LLM raw output:\n%s", raw)
-        raise HTTPException(status_code=500, detail="Formato de respuesta inválido del LLM")
-
-    json_str = raw[start : end + 1]
-    logger.debug("Extracted JSON fragment:\n%s", json_str)
-
-    # Parsear
-    try:
-        parsed = json.loads(json_str)
-    except Exception as e:
-        logger.error("Error parsing controls JSON: %s", e)
-        logger.error("Bad JSON fragment was:\n%s", json_str)
-        raise HTTPException(status_code=500, detail="Error parsing JSON controles")
-
-    # Extraer nombres
-    lista = parsed.get("controles_recomendados") or parsed.get("controles") or []
-    controles = []
-    for item in lista:
-        if isinstance(item, dict) and "nombre" in item:
-            controles.append(item["nombre"])
-        elif isinstance(item, str):
-            controles.append(item)
-        else:
-            controles.append(str(item))
-
-    logger.info("Returning controles: %s", controles)
-    return ControlsResponse(controles=controles)
+app.include_router(api)
+if ajustes.PAGINA.is_dir():
+    app.mount("/", StaticFiles(directory=ajustes.PAGINA, html=True))

@@ -1,621 +1,229 @@
 "use client";
 
-import type React from "react";
-import { useState, useEffect, useCallback, useRef } from "react";
-import { useRouter } from "next/navigation";
-import {
-  GoogleMap,
-  useJsApiLoader,
-  Marker,
-  Circle,
-  InfoWindow,
-} from "@react-google-maps/api";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { ArrowLeft, FileText, Loader2, MapPin, Save } from "lucide-react";
+import { AvisoError } from "@/components/avisos";
+import { Casilla } from "@/components/casilla";
+import type { PropsPantalla } from "@/components/con-oficina";
+import { useEntorno } from "@/components/entorno";
+import { FormularioPunto } from "@/components/formulario-punto";
+import { Mapa } from "@/components/mapa-diferido";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import type { Oficina } from "@/types/oficina";
-import type { google } from "google-maps";
-import { FileText, Loader2, MapPin, Plus, Save } from "lucide-react";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { api } from "@/lib/api";
+import { distancia } from "@/lib/distancia";
+import type { CodigoTipo, Lugar, Punto } from "@/lib/tipos";
+import { cn } from "@/lib/utils";
 
-// Extiende tu tipo POI para incluir color
-export interface POI {
-  id: string;
-  nombre: string;
-  tipo: string;
-  subtipo?: string;
-  lat: number;
-  lng: number;
-  color: string;
-}
+const NADA: Punto[] = [];
 
-// Mapa de colores por tipo
-const TYPE_COLOR: Record<string, string> = {
-  PR: "#ef4444",           // rojo
-  PN: "#facc15",           // amarillo
-  PA: "#22c55e",           // verde
-  inundacion: "#60a5fa",   // azul
-  deslizamiento: "#d97706",// ámbar
-  Va: "#a855f7",           // morado
-  Ve: "#10b981",           // verde esmeralda
-  Aglom: "#374151",        // gris oscuro
-};
+export function MapaPerimetral({ oficina, error, setError, ocupado, hacer }: PropsPantalla) {
+  const { reglas } = useEntorno();
+  const guardada = useMemo<Lugar | null>(
+    () => (oficina.lat === null || oficina.lng === null ? null : { lat: oficina.lat, lng: oficina.lng }),
+    [oficina.lat, oficina.lng],
+  );
+  const [pestana, setPestana] = useState(oficina.revisada ? "pois" : "mapa");
+  const [marcada, setMarcada] = useState<Lugar | null>(null);
+  const [elegido, setElegido] = useState<string | null>(null);
+  const [nuevo, setNuevo] = useState<Lugar | null>(null);
+  const [ocultos, setOcultos] = useState<CodigoTipo[]>([]);
 
-const containerStyle = { width: "100%", height: "70vh" };
-const libraries: ("places" | "drawing" | "geometry" | "visualization")[] = [
-  "places",
-  "drawing",
-  "geometry",
-];
+  const enPuntos = pestana === "pois";
+  const lugar = enPuntos ? guardada : marcada ?? guardada;
+  const sinGuardar = marcada !== null && (marcada.lat !== guardada?.lat || marcada.lng !== guardada?.lng);
+  const visibles = useMemo(() => oficina.puntos.filter((p) => !ocultos.includes(p.tipo)), [oficina.puntos, ocultos]);
+  const punto = oficina.puntos.find((p) => p.id === elegido) ?? null;
+  const delMapa = oficina.puntos.length - oficina.puntos.filter((p) => p.origen === "manual").length;
 
-export function MapaPerimetral({ id }: { id: string }) {
-  const { isLoaded } = useJsApiLoader({
-    id: "google-map-script",
-    googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
-    libraries,
-  });
+  const guardarUbicacion = () => hacer("ubicar", () => api.ubicar(oficina.id, lugar!)).then((bien) => bien && setMarcada(null));
 
-  const [oficina, setOficina] = useState<Oficina | null>(null);
-  const [center, setCenter] = useState<google.maps.LatLngLiteral>({
-    lat: -16.5,
-    lng: -68.15,
-  });
-
-  const [markerPosition, setMarkerPosition] =
-    useState<google.maps.LatLngLiteral | null>(null);
-  const [pois, setPois] = useState<POI[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [selectedPoi, setSelectedPoi] = useState<POI | null>(null);
-  const [activeTab, setActiveTab] = useState("mapa");
-  const [nuevoPoi, setNuevoPoi] = useState<Partial<POI>>({
-    tipo: "PR",
-    nombre: "",
-    lat: 0,
-    lng: 0,
-    color: TYPE_COLOR["PR"],
-  });
-  const mapRef = useRef<google.maps.Map | null>(null);
-  const router = useRouter();
-
-  // Función para asignar color según tipo
-  const getColorForType = (tipo: string) =>
-    TYPE_COLOR[tipo] || "#6b7280"; // gris por defecto
-
-  // Carga oficina y POIs previos
-  useEffect(() => {
-    const raw = localStorage.getItem("oficinas");
-    if (!raw) return;
-    const oficinas: Oficina[] = JSON.parse(raw);
-    const off = oficinas.find((o) => o.id === id);
-    if (!off) return;
-    setOficina(off);
-    if (off.lat != null && off.lng != null) {
-      const pos = { lat: off.lat, lng: off.lng };
-      setCenter(pos);
-      setMarkerPosition(pos);
-    }
-    if (off.pois) {
-      // Añadir color a cada POI guardado
-      const loaded = off.pois.map((p: any) => ({
-        ...p,
-        color: p.color || getColorForType(p.tipo),
-      }));
-      setPois(loaded);
-    }
-  }, [id]);
-
-  const onMapLoad = useCallback((map: google.maps.Map) => {
-    mapRef.current = map;
-  }, []);
-
-  const handleMapClick = (e: google.maps.MapMouseEvent) => {
-    if (!e.latLng) return;
-    const pos = { lat: e.latLng.lat(), lng: e.latLng.lng() };
-    if (activeTab === "mapa") {
-      setMarkerPosition(pos);
-    } else {
-      setNuevoPoi((p) => ({ ...p, lat: pos.lat, lng: pos.lng }));
-    }
-  };
-
-  const handleMarkerDragEnd = (e: google.maps.MapMouseEvent) => {
-    if (e.latLng) {
-      setMarkerPosition({ lat: e.latLng.lat(), lng: e.latLng.lng() });
-    }
-  };
-
-  const handleGuardarUbicacion = () => {
-    if (!markerPosition || !oficina) return;
-    const raw = localStorage.getItem("oficinas");
-    if (!raw) return;
-    const arr: Oficina[] = JSON.parse(raw);
-    const updated = arr.map((o) =>
-      o.id === id
-        ? { ...o, lat: markerPosition.lat, lng: markerPosition.lng }
-        : o
-    );
-    localStorage.setItem("oficinas", JSON.stringify(updated));
-    setOficina({ ...oficina, lat: markerPosition.lat, lng: markerPosition.lng });
-  };
-
-  const handleCargarPOIs = async () => {
-    if (!markerPosition || !mapRef.current) return;
-    setIsLoading(true);
-    const service = new google.maps.places.PlacesService(mapRef.current);
-
-    service.nearbySearch(
-      { location: markerPosition, radius: 200 },
-      async (results, status) => {
-        if (
-          status !== google.maps.places.PlacesServiceStatus.OK ||
-          !results
-        ) {
-          console.error("PlacesService error", status);
-          setIsLoading(false);
-          return;
-        }
-
-        // Raw POIs sin clasificar
-        const rawPois = results.map((r) => ({
-          id: r.place_id!,
-          nombre: r.name || "Sin nombre",
-          lat: r.geometry!.location!.lat(),
-          lng: r.geometry!.location!.lng(),
-          tipo: "PN",
-          color: TYPE_COLOR["PN"],
-        }));
-
-        // Llamada a backend /classify si lo deseas...
-        // Aquí los convertimos en POIs con color asignado
-        const classified: POI[] = rawPois.map((p) => ({
-          ...p,
-          // si backend nos devolviera p.tipo actualizado, usar:
-          // tipo: c.tipo,
-          color: getColorForType(p.tipo),
-        }));
-
-        setPois(classified);
-
-        // Persistir en localStorage
-        if (oficina) {
-          const raw2 = localStorage.getItem("oficinas");
-          if (raw2) {
-            const arr2: Oficina[] = JSON.parse(raw2);
-            const upd2 = arr2.map((o) =>
-              o.id === id ? { ...o, pois: classified } : o
-            );
-            localStorage.setItem("oficinas", JSON.stringify(upd2));
-          }
-        }
-        setIsLoading(false);
-      }
-    );
-  };
-
-  const handlePoiClick = (poi: POI) => setSelectedPoi(poi);
-  const handleCloseInfoWindow = () => setSelectedPoi(null);
-
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setNuevoPoi((p) => ({
-      ...p,
-      [name]: value,
-    }));
-  };
-
-  const handleAgregarPoi = () => {
-    if (
-      !nuevoPoi.lat ||
-      !nuevoPoi.lng ||
-      !nuevoPoi.nombre ||
-      !nuevoPoi.tipo ||
-      !nuevoPoi.color
-    )
-      return;
-
-    const newPoi: POI = {
-      id: Date.now().toString(),
-      tipo: nuevoPoi.tipo!,
-      subtipo: nuevoPoi.subtipo,
-      nombre: nuevoPoi.nombre!,
-      lat: nuevoPoi.lat!,
-      lng: nuevoPoi.lng!,
-      color: nuevoPoi.color!,
-    };
-
-    const updatedPois = [...pois, newPoi];
-    setPois(updatedPois);
-
-    // Guardar en localStorage
-    if (oficina) {
-      const stored = localStorage.getItem("oficinas");
-      if (stored) {
-        const oficinas: Oficina[] = JSON.parse(stored);
-        const updated = oficinas.map((o) =>
-          o.id === id ? { ...o, pois: updatedPois } : o
-        );
-        localStorage.setItem("oficinas", JSON.stringify(updated));
-      }
-    }
-
-    setNuevoPoi({
-      tipo: "PR",
-      nombre: "",
-      lat: 0,
-      lng: 0,
-      color: TYPE_COLOR["PR"],
+  const cargar = async () => {
+    const bien = await hacer("cargar", async () => {
+      if (sinGuardar) await api.ubicar(oficina.id, lugar!);
+      return api.cargarLugares(oficina.id);
     });
+    if (!bien) return;
+    setMarcada(null);
+    setPestana("pois");
   };
-
-  const navigateToInforme = () => {
-    router.push(`/informe/${id}`);
-  };
-
-  const calcularDistancia = (
-    lat1: number,
-    lng1: number,
-    lat2: number,
-    lng2: number
-  ) => {
-    const R = 6371e3;
-    const φ1 = (lat1 * Math.PI) / 180;
-    const φ2 = (lat2 * Math.PI) / 180;
-    const Δφ = ((lat2 - lat1) * Math.PI) / 180;
-    const Δλ = ((lng2 - lng1) * Math.PI) / 180;
-    const a =
-      Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
-      Math.cos(φ1) *
-      Math.cos(φ2) *
-      Math.sin(Δλ / 2) *
-      Math.sin(Δλ / 2);
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
-  };
-
-  if (!isLoaded)
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <Loader2 className="h-8 w-8 animate-spin" />
-        <span className="ml-2">Cargando mapa...</span>
-      </div>
-    );
 
   return (
-    <div className="container mx-auto py-6">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">
-          Mapa Perimetral: {oficina?.nombre || "Cargando..."}
-        </h1>
-        <Button
-          onClick={navigateToInforme}
-          disabled={!markerPosition || pois.length === 0}
-        >
-          <FileText className="mr-2 h-4 w-4" />
-          Ver Informe
-        </Button>
-      </div>
+    <main className="hoja py-6">
+      <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
+          <Button asChild variant="ghost" size="icon" className="-ml-3">
+            <Link href="/" aria-label="Volver a las oficinas"><ArrowLeft /></Link>
+          </Button>
+          <h1 className="min-w-0 break-words text-2xl font-bold">Mapa Perimetral: {oficina.nombre}</h1>
+        </div>
+        {oficina.evaluacion ? (
+          <Button asChild>
+            <Link href={`/informe/?id=${oficina.id}`}><FileText aria-hidden /> Ver Informe</Link>
+          </Button>
+        ) : (
+          <p className="text-sm text-muted-foreground">El informe aparece al cargar los lugares cercanos.</p>
+        )}
+      </header>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
+      <AvisoError mensaje={error} alCerrar={() => setError("")} />
+
+      <Tabs value={pestana} onValueChange={(valor) => { setPestana(valor); setNuevo(null); }}>
         <TabsList className="mb-4">
           <TabsTrigger value="mapa">Ubicación de Oficina</TabsTrigger>
-          <TabsTrigger value="pois" disabled={!markerPosition}>
-            Puntos de Interés
-          </TabsTrigger>
+          <TabsTrigger value="pois" disabled={!guardada}>Puntos de Interés</TabsTrigger>
         </TabsList>
-
-        {/* --- TAB "MAPA" --- */}
-        <TabsContent value="mapa">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Seleccione la ubicación</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <GoogleMap
-                    mapContainerStyle={containerStyle}
-                    center={center}
-                    zoom={13}
-                    onClick={handleMapClick}
-                    onLoad={onMapLoad}
-                  >
-                    {markerPosition && (
-                      <>
-                        <Marker
-                          position={markerPosition}
-                          draggable
-                          onDragEnd={handleMarkerDragEnd}
-                        />
-                        <Circle
-                          center={markerPosition}
-                          radius={200}
-                          options={{
-                            fillColor: "rgba(66, 133, 244, 0.2)",
-                            strokeColor: "rgba(66, 133, 244, 0.8)",
-                            strokeWeight: 2,
-                          }}
-                        />
-                      </>
-                    )}
-                  </GoogleMap>
-                </CardContent>
-              </Card>
-            </div>
-            <div>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Información de Ubicación</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    <div>
-                      <Label>Coordenadas</Label>
-                      {markerPosition ? (
-                        <div className="grid grid-cols-2 gap-2 mt-1">
-                          <div>
-                            <strong>Latitud:</strong>{" "}
-                            {markerPosition.lat.toFixed(6)}
-                          </div>
-                          <div>
-                            <strong>Longitud:</strong>{" "}
-                            {markerPosition.lng.toFixed(6)}
-                          </div>
-                        </div>
-                      ) : (
-                        <p className="text-muted-foreground mt-1">
-                          Haga clic en el mapa...
-                        </p>
-                      )}
-                    </div>
-                    <div>
-                      <strong>Radio de Influencia:</strong> 200 metros
-                    </div>
-                    <Button
-                      onClick={handleGuardarUbicacion}
-                      disabled={!markerPosition}
-                      className="w-full mt-4"
-                    >
-                      <Save className="mr-2 h-4 w-4" />
-                      Guardar Ubicación
-                    </Button>
-                    <Button
-                      onClick={handleCargarPOIs}
-                      disabled={!markerPosition}
-                      variant="outline"
-                      className="w-full mt-2"
-                    >
-                      {isLoading ? (
-                        <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          Cargando...
-                        </>
-                      ) : (
-                        <>
-                          <MapPin className="mr-2 h-4 w-4" />
-                          Cargar POIs
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        </TabsContent>
-
-        {/* --- TAB "POIS" --- */}
-        <TabsContent value="pois">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="lg:col-span-2">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Puntos de Interés</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <GoogleMap
-                    mapContainerStyle={containerStyle}
-                    center={markerPosition || center}
-                    zoom={13}
-                    onClick={handleMapClick}
-                    onLoad={onMapLoad}
-                  >
-                    {markerPosition && (
-                      <>
-                        <Marker
-                          position={markerPosition}
-                          icon={{
-                            url:
-                              "https://maps.google.com/mapfiles/ms/icons/blue-dot.png",
-                          }}
-                        />
-                        <Circle
-                          center={markerPosition}
-                          radius={200}
-                          options={{
-                            fillColor: "rgba(66, 133, 244, 0.2)",
-                            strokeColor: "rgba(66, 133, 244, 0.8)",
-                            strokeWeight: 2,
-                          }}
-                        />
-                      </>
-                    )}
-
-                    {pois.map((poi) => (
-                      <Marker
-                        key={poi.id}
-                        position={{ lat: poi.lat, lng: poi.lng }}
-                        icon={{
-                          path: google.maps.SymbolPath.CIRCLE,
-                          fillColor: poi.color,
-                          fillOpacity: 1,
-                          strokeColor: poi.color,
-                          strokeWeight: 2,
-                          scale: 6,
-                        }}
-                        onClick={() => handlePoiClick(poi)}
-                      />
-                    ))}
-
-                    {selectedPoi && (
-                      <InfoWindow
-                        position={{
-                          lat: selectedPoi.lat,
-                          lng: selectedPoi.lng,
-                        }}
-                        onCloseClick={handleCloseInfoWindow}
-                      >
-                        <div className="p-2">
-                          <h3 className="font-bold">{selectedPoi.nombre}</h3>
-                          <p className="text-sm">
-                            Tipo: {selectedPoi.tipo}{" "}
-                            {selectedPoi.subtipo
-                              ? `(${selectedPoi.subtipo})`
-                              : ""}
-                          </p>
-                          {markerPosition && (
-                            <p className="text-sm">
-                              Distancia:{" "}
-                              {calcularDistancia(
-                                markerPosition.lat,
-                                markerPosition.lng,
-                                selectedPoi.lat,
-                                selectedPoi.lng
-                              ).toFixed(0)}{" "}
-                              m
-                            </p>
-                          )}
-                        </div>
-                      </InfoWindow>
-                    )}
-                  </GoogleMap>
-                </CardContent>
-              </Card>
-            </div>
-
-            <div>
-              {/* Formulario manual */}
-              <Card className="mb-6">
-                <CardHeader>
-                  <CardTitle>Agregar POI Manual</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    <div>
-                      <Label htmlFor="nombre">Nombre</Label>
-                      <Input
-                        id="nombre"
-                        name="nombre"
-                        value={nuevoPoi.nombre}
-                        onChange={handleInputChange}
-                        placeholder="Ej: Gasolinera"
-                        className="mt-1"
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="tipo">Tipo (abreviatura)</Label>
-                      <Input
-                        id="tipo"
-                        name="tipo"
-                        value={nuevoPoi.tipo}
-                        onChange={handleInputChange}
-                        className="mt-1"
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="color">Color</Label>
-                      <input
-                        id="color"
-                        name="color"
-                        type="color"
-                        value={nuevoPoi.color}
-                        onChange={handleInputChange}
-                        className="mt-1 h-8 w-16 p-0 border-0"
-                      />
-                    </div>
-                    <div>
-                      <Label>Coordenadas</Label>
-                      {nuevoPoi.lat && nuevoPoi.lng ? (
-                        <div className="grid grid-cols-2 gap-2 mt-1">
-                          <div>
-                            <strong>Lat:</strong>{" "}
-                            {nuevoPoi.lat.toFixed(6)}
-                          </div>
-                          <div>
-                            <strong>Lng:</strong>{" "}
-                            {nuevoPoi.lng.toFixed(6)}
-                          </div>
-                        </div>
-                      ) : (
-                        <p className="text-muted-foreground mt-1">
-                          Clic en el mapa para seleccionar...
-                        </p>
-                      )}
-                    </div>
-                    <Button
-                      onClick={handleAgregarPoi}
-                      disabled={
-                        !nuevoPoi.nombre ||
-                        !nuevoPoi.lat ||
-                        !nuevoPoi.lng
-                      }
-                      className="w-full"
-                    >
-                      <Plus className="mr-2 h-4 w-4" />
-                      Agregar
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-
-              {/* Leyenda */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Leyenda</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr>
-                        <th className="px-2 text-left">Color</th>
-                        <th className="px-2 text-left">Código</th>
-                        <th className="px-2 text-left">Significado</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {Object.entries(TYPE_COLOR).map(
-                        ([code, color]) => (
-                          <tr key={code}>
-                            <td className="px-2 py-1">
-                              <span
-                                className="inline-block w-4 h-4 rounded"
-                                style={{ background: color }}
-                              ></span>
-                            </td>
-                            <td className="px-2 py-1">{code}</td>
-                            <td className="px-2 py-1">
-                              {{
-                                PR: "Punto de Riesgo",
-                                PN: "Punto Neutro",
-                                PA: "Punto de Apoyo",
-                                inundacion: "Zona Inundación",
-                                deslizamiento: "Zona Deslizamiento",
-                                Va: "Vialidad Acceso",
-                                Ve: "Vialidad Egreso",
-                                Aglom: "Aglomeración",
-                              }[code] || ""}
-                            </td>
-                          </tr>
-                        )
-                      )}
-                    </tbody>
-                  </table>
-                </CardContent>
-              </Card>
-            </div>
-          </div>
-        </TabsContent>
       </Tabs>
-    </div>
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card className="self-start lg:sticky lg:top-6 lg:col-span-2">
+          <CardHeader className="p-4 md:p-6">
+            <CardTitle className="text-xl"><h2>{enPuntos ? "Puntos de Interés" : "Seleccione la ubicación"}</h2></CardTitle>
+            <p className="text-sm text-muted-foreground">
+              {enPuntos ? "Toque una marca para corregirla, o un lugar vacío para agregar un punto." : "Toque el mapa donde está la oficina, o arrastre la marca ZC."}
+            </p>
+          </CardHeader>
+          <CardContent className="p-0 md:p-6 md:pt-0">
+            <Mapa
+              className="h-[60vh] w-full lg:h-[68vh]"
+              oficina={lugar}
+              radio={reglas.radio}
+              puntos={enPuntos ? visibles : NADA}
+              elegido={elegido}
+              nuevo={nuevo}
+              alMover={enPuntos ? undefined : setMarcada}
+              alTocar={(tocado) => {
+                if (!enPuntos) return setMarcada(tocado);
+                setElegido(null);
+                setNuevo(tocado);
+              }}
+              alElegir={(id) => { setNuevo(null); setElegido(id); }}
+            />
+          </CardContent>
+        </Card>
+
+        {enPuntos ? (
+          <div className="space-y-6">
+            <FormularioPunto
+              key={punto?.id ?? "nuevo"}
+              oficina={oficina}
+              punto={punto}
+              lugar={nuevo}
+              ocupado={ocupado}
+              hacer={hacer}
+              alTerminar={() => { setElegido(null); setNuevo(null); }}
+            />
+            <Leyenda puntos={oficina.puntos} ocultos={ocultos} alCambiar={setOcultos} />
+            <ListaPuntos centro={guardada} puntos={visibles} elegido={elegido} alElegir={(id) => { setNuevo(null); setElegido(id); }} />
+          </div>
+        ) : (
+          <Card className="self-start">
+            <CardHeader>
+              <CardTitle className="text-xl"><h2>Información de Ubicación</h2></CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {lugar ? (
+                <dl className="grid grid-cols-2 gap-2 tabular-nums">
+                  <div><dt className="font-bold">Latitud</dt><dd>{lugar.lat.toFixed(6)}</dd></div>
+                  <div><dt className="font-bold">Longitud</dt><dd>{lugar.lng.toFixed(6)}</dd></div>
+                </dl>
+              ) : (
+                <p className="text-muted-foreground">Todavía no se marcó la oficina.</p>
+              )}
+              <p><strong>Radio de Influencia:</strong> {reglas.radio} metros</p>
+              {sinGuardar && delMapa > 0 && (
+                <p className="rounded bg-aviso px-3 py-2 text-sm">
+                  Al cambiar de lugar se quitan los {delMapa} puntos que trajo el mapa. Los agregados a mano se conservan.
+                </p>
+              )}
+              <Button className="w-full" onClick={guardarUbicacion} disabled={!sinGuardar || Boolean(ocupado)}>
+                {ocupado === "ubicar" ? <Loader2 className="animate-spin" aria-hidden /> : <Save aria-hidden />} Guardar Ubicación
+              </Button>
+              <Button className="w-full" variant="outline" onClick={cargar} disabled={!lugar || Boolean(ocupado)}>
+                {ocupado === "cargar" ? <><Loader2 className="animate-spin" aria-hidden /> Buscando en OpenStreetMap…</> : <><MapPin aria-hidden /> Cargar POIs</>}
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function Leyenda({ puntos, ocultos, alCambiar }: {
+  puntos: Punto[];
+  ocultos: CodigoTipo[];
+  alCambiar: (ocultos: CodigoTipo[]) => void;
+}) {
+  const { reglas } = useEntorno();
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-xl"><h2>Leyenda</h2></CardTitle>
+        <p className="text-sm text-muted-foreground">Desmarque una clase para ocultarla del mapa.</p>
+      </CardHeader>
+      <CardContent className="text-sm">
+        {reglas.tipos.map(({ codigo, nombre }) => (
+          <label key={codigo} className="flex min-h-11 cursor-pointer items-center gap-3 border-t">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-primary"
+              checked={!ocultos.includes(codigo)}
+              onChange={(e) => alCambiar(e.target.checked ? ocultos.filter((t) => t !== codigo) : [...ocultos, codigo])}
+            />
+            <Casilla tipo={codigo} />
+            <span className="grow">{nombre}</span>
+            <span className="tabular-nums text-muted-foreground">{puntos.filter((p) => p.tipo === codigo).length}</span>
+          </label>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ListaPuntos({ centro, puntos, elegido, alElegir }: {
+  centro: Lugar | null;
+  puntos: Punto[];
+  elegido: string | null;
+  alElegir: (id: string) => void;
+}) {
+  const { reglas } = useEntorno();
+  const clases = new Map(reglas.categorias.map((c) => [c.codigo, c.nombre]));
+  const ordenados = puntos
+    .map((punto) => ({ punto, metros: centro ? distancia(centro, punto) : 0 }))
+    .sort((a, b) => a.metros - b.metros);
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <CardTitle className="text-xl"><h2>Del más cercano al más lejano</h2></CardTitle>
+      </CardHeader>
+      <CardContent className="px-0 pb-0">
+        {ordenados.length === 0 && <p className="px-6 pb-6 text-sm text-muted-foreground">No hay puntos para mostrar.</p>}
+        <ul className="max-h-96 overflow-y-auto text-sm">
+          {ordenados.map(({ punto, metros }) => (
+            <li key={punto.id}>
+              <button
+                type="button"
+                aria-pressed={punto.id === elegido}
+                onClick={() => alElegir(punto.id)}
+                className={cn(
+                  "flex min-h-11 w-full items-center gap-3 border-t px-6 py-2 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+                  punto.id === elegido && "bg-blue-50",
+                )}
+              >
+                <Casilla tipo={punto.tipo} />
+                <span className="min-w-0 grow">
+                  <span className="block truncate">{punto.nombre}</span>
+                  {punto.tipo !== "PN" && <span className="block truncate text-xs text-muted-foreground">{clases.get(punto.categoria)}</span>}
+                </span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{metros} m</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }

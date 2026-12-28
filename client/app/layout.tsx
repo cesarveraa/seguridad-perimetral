@@ -1,29 +1,20 @@
-import type React from "react"
-import type { Metadata } from "next"
-import { Inter } from "next/font/google"
-import "./globals.css"
-import { ThemeProvider } from "@/components/theme-provider"
-
-const inter = Inter({ subsets: ["latin"] })
+import type { Metadata } from "next";
+import "@fontsource-variable/archivo/wdth.css";
+import "leaflet/dist/leaflet.css";
+import "./globals.css";
+import { Entorno } from "@/components/entorno";
 
 export const metadata: Metadata = {
   title: "Seguridad Perimetral",
-  description: "Aplicación de análisis de seguridad perimetral",
-    generator: 'v0.dev'
-}
+  description: "Evalúa el riesgo de una oficina según lo que hay a 200 metros a la redonda.",
+};
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode
-}>) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" suppressHydrationWarning>
-      <body className={inter.className}>
-        <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
-          {children}
-        </ThemeProvider>
+    <html lang="es">
+      <body className="font-sans">
+        <Entorno>{children}</Entorno>
       </body>
     </html>
-  )
+  );
 }

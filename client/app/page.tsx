@@ -1,9 +1,5 @@
-import { Dashboard } from "@/components/dashboard"
+import { Panel } from "@/components/panel";
 
-export default function Home() {
-  return (
-    <main className="min-h-screen">
-      <Dashboard />
-    </main>
-  )
+export default function Inicio() {
+  return <Panel />;
 }

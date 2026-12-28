@@ -1,0 +1,17 @@
+services:
+  seguridad:
+    build: .
+    ports:
+      # Solo esta máquina. Para abrirlo a la red, quite 127.0.0.1 y ponga antes una CLAVE_ACCESO.
+      - "127.0.0.1:8015:8015"
+    environment:
+      CLAVE_ACCESO: ${CLAVE_ACCESO:-}
+      IA_URL: ${IA_URL:-}
+      IA_MODELO: ${IA_MODELO:-}
+      IA_CLAVE: ${IA_CLAVE:-}
+    volumes:
+      - datos:/datos
+    restart: unless-stopped
+
+volumes:
+  datos:

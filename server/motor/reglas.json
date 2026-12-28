@@ -1,0 +1,171 @@
+{
+  "radio": 200,
+  "cercania": [
+    { "hasta": 50, "factor": 3 },
+    { "hasta": 100, "factor": 2 },
+    { "hasta": 200, "factor": 1 }
+  ],
+  "varios_desde": 3,
+  "probabilidad": [2, 5, 9, 14],
+  "impacto": [10, 50, 150, 500],
+  "salidas_minimas": 2,
+  "niveles": [
+    { "hasta": 5, "nombre": "Bajo" },
+    { "hasta": 12, "nombre": "Medio" },
+    { "hasta": 25, "nombre": "Alto" }
+  ],
+  "tipos": [
+    { "codigo": "PR", "nombre": "Punto de riesgo", "amenaza": true },
+    { "codigo": "PN", "nombre": "Punto neutro", "amenaza": false },
+    { "codigo": "PA", "nombre": "Punto de apoyo", "amenaza": false },
+    { "codigo": "Va", "nombre": "Vialidad de acceso", "amenaza": false },
+    { "codigo": "Ve", "nombre": "Vialidad de egreso", "amenaza": false },
+    { "codigo": "Inund", "nombre": "Zona de inundación", "amenaza": true },
+    { "codigo": "Desl", "nombre": "Zona de deslizamiento", "amenaza": true },
+    { "codigo": "Aglom", "nombre": "Aglomeración", "amenaza": true }
+  ],
+  "categorias": [
+    {
+      "codigo": "combustible", "tipo": "PR", "peso": 3,
+      "nombre": "Combustible o gas",
+      "motivo": "Un incendio o una explosión alcanza a los edificios vecinos.",
+      "etiquetas": { "amenity": ["fuel"], "shop": ["gas"], "man_made": ["storage_tank", "gasometer"], "industrial": ["fuel", "gas"] }
+    },
+    {
+      "codigo": "efectivo", "tipo": "PR", "peso": 2,
+      "nombre": "Movimiento de efectivo",
+      "motivo": "Donde se retira o guarda dinero hay más asaltos.",
+      "etiquetas": { "amenity": ["atm", "bank", "bureau_de_change", "money_transfer", "payment_centre"], "shop": ["money_lender", "pawnbroker"], "office": ["financial"] }
+    },
+    {
+      "codigo": "alcohol", "tipo": "PR", "peso": 2,
+      "nombre": "Venta de alcohol o juego",
+      "motivo": "De noche junta gente en la calle y sube el riesgo de robos.",
+      "etiquetas": { "amenity": ["bar", "pub", "nightclub", "biergarten", "casino", "gambling", "stripclub"], "shop": ["alcohol"], "leisure": ["adult_gaming_centre"] }
+    },
+    {
+      "codigo": "electrico", "tipo": "PR", "peso": 2,
+      "nombre": "Instalación eléctrica",
+      "motivo": "Una falla puede causar un incendio o dejar la zona sin luz.",
+      "etiquetas": { "power": ["substation", "plant", "transformer"] }
+    },
+    {
+      "codigo": "abandono", "tipo": "PR", "peso": 2,
+      "nombre": "Obra o edificio abandonado",
+      "motivo": "Permite acercarse sin ser visto y puede desprender material.",
+      "etiquetas": { "building": ["construction", "ruins", "abandoned"], "landuse": ["construction", "brownfield"], "ruins": ["yes"], "abandoned": ["yes"] }
+    },
+    {
+      "codigo": "manifestaciones", "tipo": "PR", "peso": 2,
+      "nombre": "Entidad pública o embajada",
+      "motivo": "Es destino de marchas y bloqueos que cierran el paso.",
+      "etiquetas": { "office": ["government", "diplomatic", "political_party", "union"], "amenity": ["townhall", "courthouse", "embassy", "prison"] }
+    },
+    {
+      "codigo": "inundacion", "tipo": "Inund", "peso": 2,
+      "nombre": "Río o canal",
+      "motivo": "Puede desbordar con lluvias fuertes.",
+      "etiquetas": { "waterway": ["river", "stream", "canal", "drain", "ditch"], "natural": ["water", "wetland"], "flood_prone": ["yes"], "hazard": ["flooding"] }
+    },
+    {
+      "codigo": "deslizamiento", "tipo": "Desl", "peso": 3,
+      "nombre": "Ladera o talud",
+      "motivo": "El terreno puede ceder y arrastrar construcciones.",
+      "etiquetas": { "natural": ["cliff", "scree", "earth_bank", "landslide"], "man_made": ["embankment"], "hazard": ["landslide", "rock_slide", "erosion"] }
+    },
+    {
+      "codigo": "policia", "tipo": "PA", "peso": 3,
+      "nombre": "Policía",
+      "motivo": "Acorta la respuesta ante un robo o una agresión.",
+      "etiquetas": { "amenity": ["police"] }
+    },
+    {
+      "codigo": "bomberos", "tipo": "PA", "peso": 3,
+      "nombre": "Bomberos",
+      "motivo": "Acorta la respuesta ante un incendio o un rescate.",
+      "etiquetas": { "amenity": ["fire_station"] }
+    },
+    {
+      "codigo": "salud", "tipo": "PA", "peso": 2,
+      "nombre": "Hospital o clínica",
+      "motivo": "Acorta la atención de heridos.",
+      "etiquetas": { "amenity": ["hospital", "clinic"], "healthcare": ["hospital", "clinic", "centre"], "emergency": ["ambulance_station"] }
+    },
+    {
+      "codigo": "primeros_auxilios", "tipo": "PA", "peso": 1,
+      "nombre": "Farmacia, consultorio o equipo de emergencia",
+      "motivo": "Sirve para una primera atención.",
+      "etiquetas": { "amenity": ["pharmacy", "doctors"], "healthcare": ["pharmacy", "doctor"], "emergency": ["defibrillator", "fire_hydrant", "assembly_point", "phone"] }
+    },
+    {
+      "codigo": "aglomeracion", "tipo": "Aglom", "peso": 1,
+      "nombre": "Lugar que junta gente",
+      "motivo": "A la hora de entrada o salida demora una evacuación.",
+      "etiquetas": { "amenity": ["marketplace", "bus_station", "cinema", "theatre", "events_venue", "conference_centre", "place_of_worship", "school", "college", "university"], "leisure": ["stadium"], "shop": ["mall"], "public_transport": ["station"] }
+    },
+    {
+      "codigo": "via_acceso", "tipo": "Va", "peso": 0,
+      "nombre": "Vía principal",
+      "motivo": "Por aquí llegan ambulancias, bomberos y policía.",
+      "etiquetas": { "highway": ["trunk", "primary", "secondary", "tertiary"] }
+    },
+    {
+      "codigo": "via_salida", "tipo": "Ve", "peso": 0,
+      "nombre": "Calle menor o peatonal",
+      "motivo": "Sirve para alejarse a pie.",
+      "etiquetas": { "highway": ["residential", "living_street", "pedestrian", "unclassified"] }
+    },
+    {
+      "codigo": "otro_riesgo", "tipo": "PR", "peso": 2,
+      "nombre": "Otro riesgo",
+      "motivo": "Lo agregó quien hizo la evaluación.",
+      "etiquetas": {}
+    },
+    {
+      "codigo": "otro_apoyo", "tipo": "PA", "peso": 1,
+      "nombre": "Otro apoyo",
+      "motivo": "Lo agregó quien hizo la evaluación.",
+      "etiquetas": {}
+    },
+    {
+      "codigo": "neutro", "tipo": "PN", "peso": 0,
+      "nombre": "Sin efecto en el riesgo",
+      "motivo": "No suma ni resta.",
+      "etiquetas": { "amenity": ["*"], "shop": ["*"], "office": ["*"], "tourism": ["*"], "leisure": ["*"], "healthcare": ["*"] }
+    }
+  ],
+  "controles": [
+    { "codigo": "cctv", "nombre": "Sistema de vigilancia CCTV", "reduce": ["efectivo", "alcohol", "abandono", "otro_riesgo"], "impacto": false },
+    { "codigo": "acceso", "nombre": "Control de acceso", "reduce": ["efectivo", "manifestaciones", "aglomeracion"], "impacto": false },
+    { "codigo": "guardias", "nombre": "Guardias de seguridad", "reduce": ["efectivo", "alcohol", "manifestaciones", "otro_riesgo"], "impacto": false },
+    { "codigo": "alarma", "nombre": "Alarma con aviso a la policía", "reduce": ["efectivo", "abandono"], "impacto": false },
+    { "codigo": "iluminacion", "nombre": "Iluminación exterior", "reduce": ["alcohol", "abandono"], "impacto": false },
+    { "codigo": "cierres", "nombre": "Cortinas metálicas o vidrio reforzado", "reduce": ["manifestaciones", "abandono"], "impacto": false },
+    { "codigo": "remoto", "nombre": "Plan de trabajo remoto para días de bloqueo", "reduce": ["manifestaciones", "aglomeracion"], "impacto": false },
+    { "codigo": "incendios", "nombre": "Sistema contra incendios", "reduce": ["combustible", "electrico"], "impacto": true },
+    { "codigo": "evacuacion", "nombre": "Plan de evacuación con simulacros", "reduce": ["combustible", "aglomeracion"], "impacto": true },
+    { "codigo": "respaldo", "nombre": "Protección eléctrica y energía de respaldo", "reduce": ["electrico"], "impacto": false },
+    { "codigo": "drenaje", "nombre": "Drenaje y equipos lejos del piso", "reduce": ["inundacion"], "impacto": false },
+    { "codigo": "talud", "nombre": "Muro de contención y revisión del talud", "reduce": ["deslizamiento"], "impacto": false }
+  ],
+  "nombres": {
+    "atm": "Cajero automático", "bank": "Banco", "bureau_de_change": "Casa de cambio", "money_transfer": "Envío de dinero",
+    "payment_centre": "Centro de pagos", "money_lender": "Casa de préstamos", "pawnbroker": "Casa de empeño", "financial": "Entidad financiera",
+    "fuel": "Surtidor de combustible", "gas": "Venta de gas", "storage_tank": "Tanque de almacenamiento", "gasometer": "Depósito de gas",
+    "bar": "Bar", "pub": "Pub", "nightclub": "Discoteca", "biergarten": "Cervecería", "casino": "Casino", "gambling": "Sala de juego",
+    "stripclub": "Club nocturno", "alcohol": "Licorería", "adult_gaming_centre": "Sala de juego",
+    "substation": "Subestación eléctrica", "plant": "Planta eléctrica", "transformer": "Transformador",
+    "construction": "Obra en construcción", "ruins": "Edificio en ruinas", "abandoned": "Edificio abandonado", "brownfield": "Terreno abandonado",
+    "government": "Oficina pública", "diplomatic": "Embajada o consulado", "political_party": "Partido político", "union": "Sindicato",
+    "townhall": "Alcaldía", "courthouse": "Juzgado", "embassy": "Embajada", "prison": "Cárcel",
+    "river": "Río", "stream": "Arroyo", "canal": "Canal", "drain": "Desagüe", "ditch": "Zanja", "water": "Cuerpo de agua", "wetland": "Humedal",
+    "flooding": "Zona inundable", "cliff": "Barranco", "scree": "Ladera de piedras", "earth_bank": "Talud", "landslide": "Deslizamiento",
+    "embankment": "Terraplén", "rock_slide": "Caída de rocas", "erosion": "Terreno erosionado",
+    "police": "Policía", "fire_station": "Bomberos", "hospital": "Hospital", "clinic": "Clínica", "centre": "Centro de salud",
+    "ambulance_station": "Base de ambulancias", "pharmacy": "Farmacia", "doctors": "Consultorio médico", "doctor": "Consultorio médico",
+    "defibrillator": "Desfibrilador", "fire_hydrant": "Hidrante", "assembly_point": "Punto de encuentro", "phone": "Teléfono de emergencia",
+    "marketplace": "Mercado", "bus_station": "Terminal de buses", "cinema": "Cine", "theatre": "Teatro", "events_venue": "Salón de eventos",
+    "conference_centre": "Centro de convenciones", "place_of_worship": "Templo", "school": "Escuela", "college": "Instituto",
+    "university": "Universidad", "stadium": "Estadio", "mall": "Centro comercial", "station": "Estación"
+  }
+}

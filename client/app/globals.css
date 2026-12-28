@@ -15,46 +15,106 @@
     --secondary: 210 40% 96.1%;
     --secondary-foreground: 222.2 47.4% 11.2%;
     --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
+    --muted-foreground: 215.4 19% 40%;
     --accent: 210 40% 96.1%;
     --accent-foreground: 222.2 47.4% 11.2%;
-    --destructive: 0 84.2% 60.2%;
+    --destructive: 0 72% 45%;
     --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
+    --border: 214.3 31.8% 88%;
+    --input: 214.3 20% 65%;
     --ring: 221.2 83.2% 53.3%;
-    --radius: 0.5rem;
+    --radius: 0.375rem;
+
+    /* La planilla del informe */
+    --franja: 215 28% 17%;
+    --ficha: 141 79% 93%;
+    --aviso: 50 98% 64%;
+
+    /* Niveles de riesgo */
+    --alto: 0 72% 45%;
+    --medio: 48 96% 53%;
+    --bajo: 142 72% 29%;
+
+    /* Clases de punto */
+    --PR: #dc2626;
+    --PN: #facc15;
+    --PA: #15803d;
+    --Va: #9333ea;
+    --Ve: #047857;
+    --Inund: #60a5fa;
+    --Desl: #b45309;
+    --Aglom: #1f2937;
   }
 
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-    --primary: 217.2 91.2% 59.8%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 224.3 76.3% 48%;
-  }
-}
-
-@layer base {
   * {
     @apply border-border;
   }
+
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background text-foreground antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+@layer components {
+  .hoja {
+    @apply mx-auto w-full max-w-7xl px-4 md:px-8;
+  }
+
+  /* Archivo tiene eje de ancho: angosta para los rótulos, como en un formulario impreso. */
+  .rotulo {
+    font-stretch: 82%;
+    @apply font-bold uppercase tracking-wide;
+  }
+
+  .casilla {
+    @apply inline-flex shrink-0 items-center justify-center font-bold leading-none text-white;
+    font-stretch: 75%;
+    background: var(--color);
+  }
+}
+
+.leaflet-container {
+  font: inherit;
+  isolation: isolate;
+  background: #eef1f4;
+}
+
+.leaflet-marker-icon:focus-visible {
+  outline: 3px solid hsl(var(--ring));
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.leaflet-container .leaflet-control-attribution {
+  font-size: 12px;
+}
+
+.marca {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+}
+
+.marca .casilla {
+  box-shadow: 0 0 0 2px #fff, 0 1px 4px 2px rgb(0 0 0 / 0.35);
+}
+
+.marca.elegida .casilla {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 6px hsl(var(--ring));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -64,31 +124,21 @@
     margin: 1cm;
   }
 
+  html {
+    font-size: 11px;
+  }
+
   body {
-    font-size: 12pt;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 
-  .print\:hidden {
-    display: none !important;
+  .leaflet-control-zoom {
+    display: none;
   }
 
-  .print\:mt-0 {
-    margin-top: 0 !important;
-  }
-
-  .print\:mb-2 {
-    margin-bottom: 0.5rem !important;
-  }
-
-  .print\:mt-2 {
-    margin-top: 0.5rem !important;
-  }
-
-  .print\:gap-2 {
-    gap: 0.5rem !important;
-  }
-
-  .print\:rounded-none {
-    border-radius: 0 !important;
+  .entera,
+  tr {
+    break-inside: avoid;
   }
 }

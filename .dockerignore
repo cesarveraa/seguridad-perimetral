@@ -1,0 +1,14 @@
+**/node_modules
+**/.next
+**/out
+**/.venv
+**/__pycache__
+**/.env*
+**/datos
+client/public/motor
+client/public/pyodide
+client/public/ejemplos.json
+.git
+docs
+client/pruebas
+client/vitest.config.mts

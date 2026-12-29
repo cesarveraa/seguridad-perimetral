@@ -2,7 +2,7 @@
 
 Evalúa el riesgo de una oficina según lo que tiene a 200 metros a la redonda. Se marca la oficina en el mapa, la aplicación trae los lugares cercanos de OpenStreetMap, los clasifica y arma un informe que explica de dónde sale cada número. Sigue los pasos de evaluación perimetral de la materia de Seguridad de Sistemas de la **Mgr. Ing. Lourdes Peredo Quiroga**, en la UCB.
 
-**[Abrir la demostración](https://cesarveraa.github.io/seguridad-modulo-15/)**
+**[Abrir la demostración](https://cesarveraa.github.io/seguridad-perimetral/)**
 
 ![Informe de una oficina de muestra](docs/informe.png)
 
